@@ -355,6 +355,7 @@ h1, h2, h3 { font-family: var(--display); font-weight: 400; }
 .email-button img.open { opacity: 0; }
 .email-button:hover img.open { opacity: 1; }
 .email-button:hover img.closed { opacity: 0; }
+.email-button[hidden] { display: none; }
 
 /* ---------- Small screens ---------- */
 
