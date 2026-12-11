@@ -357,6 +357,8 @@
     padding:18px 16px;
   }
   [hidden]{display:none !important;}
+  .sent-msg{font-size:16px;line-height:1.55;margin:10px 0 0;}
+  .hp-field{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;}
 </style>
 </head>
 <body>
@@ -395,12 +397,14 @@
       <div id="days"></div>
     </section>
 
+    <div class="hp-field" aria-hidden="true"><label for="website">Leave this empty</label><input type="text" id="website" tabindex="-1" autocomplete="off"></div>
     <button type="submit" class="submit">Send My Availability</button>
     <p class="required-note">* required</p>
   </form>
 
   <div id="result" hidden>
     <h2>Thanks!</h2>
+    <p class="sent-msg" hidden>Your availability is on its way to me. I'll be in touch soon to confirm your make-up lesson!</p>
     <div class="next-steps">
       <ol>
         <li>Tap the button below to copy your details</li>
@@ -415,6 +419,7 @@
   </div>
 </div>
 
+<script src="js/form-sender.js?v=6"></script>
 <script>
 const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday"];
 const MIN_TIME = 9*60;   // 9:00 AM
@@ -677,9 +682,47 @@ ${availLines.map(l => "  " + l).join("\n")}`;
   document.querySelector("#result h2").textContent = "Thanks, " + (studentName || "there") + "!";
   document.getElementById("summaryText").textContent = summary;
 
-  document.getElementById("result").hidden = false;
-  document.getElementById("result").scrollIntoView({behavior:"smooth", block:"start"});
+  // Send to the Google Sheet. If that fails, show the copy-and-email box.
+  const availability = [];
+  DAYS.forEach(day => {
+    const d = state[day];
+    if(d.off){ availability.push(day + ": not available"); return; }
+    d.ranges.forEach(r => {
+      const time = formRangeText(r.start, r.end);
+      if(r.recurring){
+        availability.push("Any " + day + ": " + time);
+      } else if(r.date){
+        const [y,m,dd] = r.date.split("-").map(Number);
+        availability.push(new Date(y, m-1, dd).toLocaleDateString("en-US", { weekday:"short", month:"short", day:"numeric" }) + ": " + time);
+      } else {
+        availability.push(day + " (date not chosen): " + time);
+      }
+    });
+  });
+  const btn = e.target.querySelector("button.submit"), btnText = btn.textContent;
+  btn.disabled = true; btn.textContent = "Sending…";
+  sendToSheet("Make-Up Lessons", {
+    "Student name": studentName,
+    "Guardian name": guardianName,
+    "Email": email,
+    "Replacing lesson on": replaceDateDisplay,
+    "Availability": availability.join("\n")
+  }).then(sent => {
+    btn.disabled = false; btn.textContent = btnText;
+    showResult(sent);
+  });
 });
+
+function showResult(sent){
+  const res = document.getElementById("result");
+  res.querySelector(".sent-msg").hidden = !sent;
+  res.querySelector(".next-steps").hidden = sent;
+  res.querySelector(".result-actions").hidden = sent;
+  document.getElementById("summaryText").hidden = sent;
+  document.getElementById("form").hidden = sent;
+  res.hidden = false;
+  res.scrollIntoView({behavior:"smooth", block:"start"});
+}
 
 function fallbackCopy(text){
   const ta = document.createElement("textarea");
